@@ -1,142 +1,119 @@
 ---
 allowed-tools: Bash(gh:*), Bash(git log:*), Bash(git rev-list:*), Bash(git branch:*), Bash(git diff:*), Bash(git fetch:*), Bash(echo:*), AskUserQuestion
-description: Create a GitHub Pull Request between two remote branches (default: current branch → develop, develop → main)
+description: Create a GitHub Pull Request between two remote branches (default: current branch → develop, release: develop → main, advanced: 3 candidates with impact table)
 model: haiku
-argument-hint: [release]
+argument-hint: [release] [advanced]
 ---
 
-> version: 1.1.0
+> version: 2.0.0
 
 ## Context
 
 - Arguments: $ARGUMENTS
 - Current branch: !`git branch --show-current`
-- Remote branches: !`git branch -r`
-
-**重要**: Context のブランチ情報はそのまま利用してよい（再取得しない）。ただし PR の**内容**の生成には、ステップ3で取得する差分のみを使用すること。
+- Remote branches (newest first): !`git branch -r --sort=-committerdate`
 
 ## Your task
 
-GitHub のリモートブランチ同士（head → base）の Pull Request を作成します。`Current branch` は head / base の推奨を決めるためだけに使い、PR の内容や差分は常にリモートの状態（`origin/<base>...origin/<head>`）から生成します。push 前のローカルコミットは対象外です。
+リモートブランチ同士（head → base）の Pull Request を Draft で作る。やり取りはすべて日本語で行う。
 
-### ステップ1: ブランチ候補の整理
+- PR の内容は、ステップ3で取得するリモートの差分（`origin/<base>...origin/<head>`）だけから作る。未 push のコミットや作業ツリーは使わない。`Current branch` は head / base の推奨を決めるためだけに使う。
+- `git push` はしない。
+- `Arguments` に `advanced` があれば詳細モード（PR 内容の候補を3つ作り、影響範囲テーブルを付ける）、なければ通常モード（候補を1つ作る）。
 
-Context の `Remote branches`（`git branch -r` の出力）を処理対象とする（再取得しない）:
-- 各行の先頭の空白を除いたうえで、`origin/` で始まるブランチのみを対象にし、他のリモートのブランチは除外（以降のコマンドは `origin` 固定のため）
-- `origin/` プレフィックスを削除
-- `origin/HEAD -> origin/main` のようなシンボリック参照の行（` -> ` を含む行）のみを除外
-- 重複を削除・ソート
+### 1. ブランチ候補を整理する
 
-候補が2件未満の場合は「PR を作成できるリモートブランチが足りません」と通知して終了。
+Context の `Remote branches` を使う（取り直さない）。更新が新しい順に並んでいるので、この順番を保つ。
 
-### ステップ2: head / base の選択
+- 行頭の空白を除き、`origin/` で始まる行だけを対象にして `origin/` を外す（以降のコマンドは `origin` 固定のため）
+- ` -> ` を含む行（`origin/HEAD -> origin/main` など）は除く
 
-**推奨ブランチの決定**（質問の前に決める）:
+候補が2件未満なら「PR を作成できるリモートブランチが足りません」と伝えて終了する。
 
-`Arguments` に `release` が含まれ、かつステップ1の候補に `develop` と `main`（なければ `master`）がある場合（リリース PR）:
-- **推奨 head**: `develop`
-- **推奨 base**: `main`（なければ `master`）
+### 2. head / base を選ぶ
 
-それ以外の場合:
-- **推奨 head**: `Current branch` がステップ1の候補に含まれ、かつ `develop` / `main` / `master` 以外ならそのブランチ。それ以外は `develop`（なければ `main` / `master`）
-- **推奨 base**: 推奨 head が `develop` なら `main`（なければ `master`）。それ以外は `develop`（なければ `main` / `master`）
+先に推奨を決める。
 
-`AskUserQuestion` で **2つの質問を1回で**提示する:
+- `Arguments` に `release` があり、候補に `develop` と `main`（なければ `master`）がある場合: head は `develop`、base は `main`（なければ `master`）
+- それ以外の場合:
+    - head: `Current branch` が候補にあり、`develop` / `main` / `master` 以外ならそれ。そうでなければ `develop`（なければ `main` / `master`）
+    - base: head が `develop` なら `main`（なければ `master`）。それ以外は `develop`（なければ `main` / `master`）
 
-1. 質問1: "PR の head（マージ元）ブランチを選択してください"
-    - `header`: "Head branch"
-    - `multiSelect`: `false`
-    - `options`: 推奨 head を先頭（推奨）にし、続けてその他のブランチ（推奨を含めて合計4件まで）
-2. 質問2: "PR の base（マージ先）ブランチを選択してください"
-    - `header`: "Base branch"
-    - `multiSelect`: `false`
-    - `options`: 推奨 base を先頭（推奨）にし、続けてその他のブランチ（推奨を含めて合計4件まで）
+`AskUserQuestion` で2つの質問を1回で出す（`multiSelect` は `false`）。選択肢はどちらも推奨を先頭に置いて最大4件にし、同じブランチを重複させない。
 
-推奨に該当するブランチが存在しない場合は、存在するブランチのみで候補を構成する。
+| question | header | 推奨に続ける選択肢 |
+|---|---|---|
+| PR の head（マージ元）ブランチを選択してください | Head branch | 候補を上から順に（更新が新しい順） |
+| PR の base（マージ先）ブランチを選択してください | Base branch | 候補にある `develop` / `main` / `master`、続けて候補を上から順に |
 
-選択後、head と base が同一の場合は「head と base に同じブランチは指定できません」と通知して終了。
+選択肢にないブランチは「Other」に入力してもらう。入力された名前がステップ1の候補になければ「`<名前>` はリモートにありません」と伝えて終了する。head と base が同じなら「head と base に同じブランチは指定できません」と伝えて終了する。
 
-### ステップ3: 既存 PR のチェック・差分分析（統合）
+### 3. 差分と既存 PR を取得する
 
-**🚨 重要制約**: 以下のコマンドの出力のみを使用して PR を生成します。
+`<head>` / `<base>` には確定したブランチ名をそのまま書き、シングルクォートで囲む（`'` は `'\''` に置き換える）。ブランチ名に `$` やバッククォートが含まれても、シェルに解釈させないため。
 
-`<head>` / `<base>` にはステップ2で確定した値をリテラル文字列として代入する（shell substitution 不可）。ブランチ名には `$` や `` ` `` など、シェルが解釈する文字が含まれ得るため、**必ずシングルクォートで囲む**（値に `'` が含まれる場合は `'\''` に置換する）。
-
-まず、追跡参照を最新化する（**単独で実行**し、失敗した場合は後続のコマンドを実行せず、エラー内容を報告して終了する）:
+まず追跡参照を更新する。refspec を明示するのは、`FETCH_HEAD` だけが更新されて古い `origin/<branch>` を参照しないようにするため。このコマンドは単独で実行し、失敗したらエラー内容を伝えて終了する。
 
 ```bash
 git fetch --no-tags --quiet origin '+refs/heads/<head>:refs/remotes/origin/<head>' '+refs/heads/<base>:refs/remotes/origin/<base>'
 ```
 
-fetch が成功した場合のみ、続けて以下を実行する:
+成功したら続けて実行する。差分は三点（`...`）で取り、PR の差分と一致させる。
 
 ```bash
 echo "=== EXISTING_PR ==="
-gh pr list --head '<head>' --base '<base>' --state all --json number,title,state,url
+gh pr list --head '<head>' --base '<base>' --state open --json number,url
 echo "=== COMMIT_COUNT ==="
 git rev-list --count 'origin/<base>..origin/<head>'
 echo "=== COMMITS ==="
 git log 'origin/<base>..origin/<head>' --pretty=tformat:"### %h %s%n%b" --reverse
 echo "=== FILES ==="
 git diff 'origin/<base>...origin/<head>' --name-status
+echo "=== NUMSTAT ==="
+git diff 'origin/<base>...origin/<head>' --numstat
 echo "=== STAT ==="
 git diff 'origin/<base>...origin/<head>' --shortstat
 ```
 
-- `git fetch` は refspec（`+refs/heads/<branch>:refs/remotes/origin/<branch>`）で追跡参照を明示的に更新する（`FETCH_HEAD` のみが更新されて古い `origin/<branch>` を参照するのを防ぐ）
+読み取り方:
 
-- `git diff` は三点（`...`）で、base との共通祖先から head までの変更のみを対象にする（PR の差分と一致させる）
+- コミット数: `COMMIT_COUNT` の数値（`COMMITS` の本文に `###` で始まる行があり得るので、行数では数えない）
+- 変更ファイル数と追加・削除行数の合計: `STAT`
+- ファイルごとの新規 / 更新 / 削除: `FILES` の `A` / `M` / `D`。ファイルごとの行数: `NUMSTAT`
+- 既存 PR: `EXISTING_PR` が空配列でなければある
 
-**`gh` が認証エラーを返した場合**: 「`gh auth login` で認証してください」と通知して終了
+`gh` が認証エラーを返したら「`gh auth login` で認証してください」と伝えて終了する。コミット数が0なら「base との差分がありません」と伝えて終了する。
 
-**読み取りルール**:
-- **コミット数** = `COMMIT_COUNT` 区画の数値（`COMMITS` 区画の本文に `###` で始まる行が含まれる場合があるため、行数では数えない）
-- **変更ファイル数 / 追加・削除行数** = `STAT` 区画の `N files changed, N insertions(+), N deletions(-)`
-- **変更ファイル一覧と新規/更新/削除** = `FILES` 区画の `A` / `M` / `D`
-- **既存 PR** = `EXISTING_PR` 区画のうち `state` が `OPEN` または `DRAFT` のもの（`MERGED` や `CLOSED` は除外）
+既存 PR がある場合、新しいコミットはすでにその PR に反映されている（head はリモートにあるため）。`AskUserQuestion` で対応を選んでもらう。
 
-**差分が0コミットの場合**: 「base との差分がありません」と通知して終了
-
-**既存 PR が見つかった場合**:
-
-head は既にリモートにあるため、新しいコミットは既存 PR に自動で反映される。push は行わない。
-
-`AskUserQuestion` で対応方法を選択:
 - `question`: "<head> から <base> への PR が既に存在します (#番号)。どうしますか？"
 - `header`: "Existing PR"
 - `multiSelect`: `false`
 - `options`:
-    - "既存の PR のタイトル・本文を再生成する（推奨）": 最新の差分で PR 内容を更新します
-    - "既存の PR を無視して新規 PR を作成する": 通常は推奨されません
-    - "既存の PR をブラウザで確認する"
-    - "キャンセル"
+    - 既存の PR のタイトル・本文を再生成する（推奨）: ステップ4で作り直し、ステップ5の `gh pr edit` で更新する
+    - 既存の PR をブラウザで確認する: `gh pr view <PR番号> --web` を実行して終了する
+    - キャンセル: 「処理をキャンセルしました」と伝えて終了する
 
-**選択に応じた処理**:
-- **再生成**: ステップ4に進み、生成後にステップ5の `gh pr edit`（シングルクォートのタイトルと `--body-file -` のヒアドキュメント）で更新。`EXISTING_PR` の `url` を表示
-- **新規作成**: ステップ4に進み、新規 PR 作成フローを実行
-- **ブラウザ**: `gh pr view <PR番号> --web` を実行して終了
-- **キャンセル**: 「処理をキャンセルしました」と報告して終了
+### 4. PR の内容を作る
 
-**既存 PR が見つからなかった場合**: そのままステップ4に進む
+PR に書く情報（コミットの内容、ファイル名、機能名、件数など）は、すべてステップ3の出力から確かめられるものに限る。確かめられないことは書かない。
 
-### ステップ4: PR 内容の生成（1つのみ）
+共通の書き方:
 
-コミット内容とファイル一覧から PR 内容を自動生成する。
+- タイトルと本文は日本語。英語と日本語の間に半角スペースを入れる
+- ファイル名は `FILES` の相対パスをそのまま使い、バッククォートで囲む（バックスラッシュでエスケープしない、行番号は付けない）
+- 変更は、ファイルの役割やコミットの目的でカテゴリにまとめる。コミットが多いとき（リリース PR など）は 3〜6 カテゴリに集約し、ファイルは代表的なものだけ挙げてよい
 
-**タイトルの生成ルール**:
-- `develop` → `main` など長期ブランチ間のリリース PR は、含まれる主要な変更を要約する（例: `リリース: 認証機能の追加と注文API改善`）
-- 1つのコミット: そのコミットの主題をベースに
-- 50文字以内を目安
+**通常モード**: 候補を1つだけ作る。
 
-**本文の生成ルール**:
+- タイトル: 50文字以内が目安。コミットが1つならその主題をもとにする。リリース PR は主要な変更を要約する（例: `リリース: 認証機能の追加と注文API改善`）
+- 本文:
 
 ```markdown
 ## 📝 概要
-[<head> → <base> の変更の要約を1-2文で記述]
+[<head> → <base> の変更の要約を1-2文で]
 
 ## ✨ 変更内容
-- **[カテゴリ名]**: [変更の簡潔な説明]
-  - `ファイル名` (新規/更新/削除)
 - **[カテゴリ名]**: [変更の簡潔な説明]
   - `ファイル名` (新規/更新/削除)
 
@@ -146,70 +123,80 @@ head は既にリモートにあるため、新しいコミットは既存 PR �
 - 追加: +[N]行、削除: -[N]行
 ```
 
-**カテゴリ化のルール（簡易版）**:
-- ファイルパスやコミットメッセージから推測
-- 主要な変更種別でグループ化（機能追加、バグ修正、リファクタリングなど）
-- コミット数が多い場合は 3-6 カテゴリ程度に集約し、ファイルは代表的なもののみ列挙してよい
+**詳細モード**: 候補を3つ作る。
 
-**ファイル名の記載ルール**:
-- `git diff --name-status` の出力をそのまま使用（プロジェクトルートからの相対パス）
-- バッククォーテーション `` ` `` で囲む（バックスラッシュでエスケープしない）
+| 候補 | タイトル | 本文 |
+|---|---|---|
+| 1. 詳細版（推奨） | 50〜72文字 | 下の詳細版テンプレート |
+| 2. 標準版 | 30〜50文字 | `## ✨ 変更内容` の箇条書き、短い説明の影響範囲テーブル、`🎯 変更ファイル数: X件、コミット数: Y件` |
+| 3. 簡潔版 | 20〜40文字 | `📝 <変更の概要を1-2文で>` と `🎯 変更ファイル数: X件、コミット数: Y件` |
 
-### ステップ5: PR の作成/更新
+詳細版テンプレート:
 
-**シェル展開の防止**（コミットメッセージ由来の内容がコマンドとして実行されないようにする）:
-- ブランチ名・タイトルは**シングルクォート**で囲む（`'` は `'\''` に置換）
-- 本文は引数に埋め込まず、**クォート付きヒアドキュメント**（`<<'<区切り文字>'`）で標準入力から渡す
-- `<区切り文字>` は本文の生成後に決め、本文中に単独行として現れないことを確認する（基本は `PR_BODY_EOF`、現れる場合は別の文字列に変える）。開始行と終了行で同じ文字列を使う
+```markdown
+## 📝 概要
+<変更の目的と背景を2-3文で>
 
-1. **新規 PR 作成**:
-   ```bash
-   gh pr create \
-              --head '<head>' \
-              --base '<base>' \
-              --title '<生成されたタイトル>' \
-              --body-file - \
-              --draft <<'<区切り文字>'
-   <生成された本文>
-   <区切り文字>
-   ```
+## ✨ 変更内容
+- <主要な変更点>
 
-2. **既存 PR の更新**（ステップ3で「再生成」を選択した場合）:
-   ```bash
-   gh pr edit <PR番号> \
-              --title '<生成されたタイトル>' \
-              --body-file - <<'<区切り文字>'
-   <生成された本文>
-   <区切り文字>
-   ```
+## 🎯 影響範囲
 
-3. **成功時の確認**:
-   - 新規作成: `gh pr create` の出力から URL を読み取り、「Draft PR が正常に作成されました」と報告
-   - 更新: 「PR #<番号> のタイトルと本文を更新しました」と報告
-   - 「Ready にする場合は `gh pr ready <PR番号>` を実行してください」と案内
+| Cohort / File(s) | 変更概要 |
+|---|---|
+| <カテゴリ名><br>`<ファイルパス1>`<br>`<ファイルパス2>` | <技術的な詳細を含めて2-4文で> |
 
-4. **エラーハンドリング**: 失敗時はエラー内容を報告し、原因候補（権限不足、head/base が存在しない、ネットワークエラー）を提示
+**変更統計**:
+- 変更ファイル数: X件
+- コミット数: Y件
+- 追加: +N行
+- 削除: -M行
 
-## 重要な制約
+## 🔗 関連情報
+<コミットから読み取れる issue や参考資料>
 
-- **全てのレスポンスを日本語で行う**
-- **ローカルの状態（未 push のコミット、作業ツリー）は PR 内容の生成に一切使用しない**（現在のブランチは head / base の推奨を決めるためにのみ使用してよい）
-- **`git push` は実行しない**（リモートブランチ間の PR のため不要）
-- **PR 候補は1つのみ自動生成**（選択肢なし）
-- **デフォルトで Draft PR を作成**
-- **既存の PR との重複をチェック**（ステップ3）
+## ✅ テスト
+<コミットから読み取れるテストや確認事項>
+```
 
-### 🚨 PR 内容生成の厳格なルール
+- 影響範囲テーブルは、1カテゴリあたり 3〜5 ファイルが目安。カテゴリ名は「〜の実装」「〜の改善」「〜の削除」のように、何を変えたかがわかる名前にする
+- 「関連情報」「テスト」は、ステップ3の出力から読み取れないときは節ごと省く
+- Breaking Change があれば、タイトルの先頭に ⚡️ を付け、本文に `## ⚠️ Breaking Changes` を足す
 
-✅ **使用してよい情報源**: ステップ3で取得した `COMMIT_COUNT` / `COMMITS` / `FILES` / `STAT` 区画の出力のみ
+`AskUserQuestion` で候補を選んでもらう。`question` は "PR のタイトルと本文を選択してください"、`header` は "Pull Request"、`multiSelect` は `false`。各候補のタイトルを `label` に、「詳細版（推奨）」などの種類と本文の最初の1〜2行を `description` に入れる。
 
-❌ **使用禁止の情報源**: Context セクションの情報（ブランチ一覧を除く）、あなたの記憶や推測、ステップ3で取得していない情報
+### 5. PR を作成・更新する
 
-生成した PR 内容の全ての情報が、ステップ3の出力から確認できることを確認してください。
+コミットメッセージ由来の内容をシェルに解釈させないため:
+
+- ブランチ名・タイトルはシングルクォートで囲む（`'` は `'\''` に置き換える）
+- 本文は引数に入れず、クォート付きヒアドキュメントで標準入力から渡す。区切り文字は `PR_BODY_EOF` とし、本文の中に同じ文字列だけの行があるときは別の文字列にする
+
+新規作成（Draft）:
+
+```bash
+gh pr create --head '<head>' --base '<base>' --title '<タイトル>' --body-file - --draft <<'PR_BODY_EOF'
+<本文>
+PR_BODY_EOF
+```
+
+既存 PR の更新:
+
+```bash
+gh pr edit <PR番号> --title '<タイトル>' --body-file - <<'PR_BODY_EOF'
+<本文>
+PR_BODY_EOF
+```
+
+結果の伝え方:
+
+- 新規作成: `gh pr create` の出力の URL を添えて「Draft PR を作成しました」と伝える
+- 更新: `EXISTING_PR` の `url` を添えて「PR #<番号> のタイトルと本文を更新しました」と伝える
+- どちらの場合も「Ready にするには `gh pr ready <PR番号>` を実行してください」と案内する
+- 失敗したら、エラー内容と考えられる原因（権限不足、ブランチが存在しない、ネットワークエラー）を伝える
 
 ## Tips
 
-- **リリース PR（develop → main）**: コミット数が多くなりがちなので、カテゴリ単位で要約する
-- **Issue とのリンク**: 本文に `Closes #123` を手動で追加可能
-- **push が前提**: 未 push のコミットは差分に含まれないので、先に `git push` しておく
-- **詳細な PR 本文が必要な場合**: 3候補と影響範囲テーブル付きの `/ghpr-remote-advanced` を使用
+- 使い方: `/ghpr-remote`、`/ghpr-remote release`、`/ghpr-remote advanced`、`/ghpr-remote release advanced`
+- 未 push のコミットは差分に含まれないので、先に `git push` しておく
+- Issue とリンクするには、本文に `Closes #123` を足す
