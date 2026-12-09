@@ -3,24 +3,16 @@
 # Read JSON input from stdin
 input=$(cat)
 
-# Extract data from JSON (one value per line)
-{
-    read -r cwd
-    read -r model
-    read -r context_pct
-    read -r five_hour_used
-    read -r five_hour_resets_at
-    read -r seven_day_used
-    read -r seven_day_resets_at
-} < <(jq -r '
-    .workspace.current_dir,
-    .model.display_name,
-    (.context_window.used_percentage // "" | if . == "" then . else floor end),
-    (.rate_limits.five_hour.used_percentage // ""),
-    (.rate_limits.five_hour.resets_at // ""),
-    (.rate_limits.seven_day.used_percentage // ""),
-    (.rate_limits.seven_day.resets_at // "")
-' <<< "$input")
+# Extract data from JSON (@sh quotes each value so it is safe to eval)
+eval "$(jq -r '@sh "
+cwd=\(.workspace.current_dir)
+model=\(.model.display_name)
+context_pct=\(.context_window.used_percentage // "" | if . == "" then . else floor end)
+five_hour_used=\(.rate_limits.five_hour.used_percentage // "")
+five_hour_resets_at=\(.rate_limits.five_hour.resets_at // "")
+seven_day_used=\(.rate_limits.seven_day.used_percentage // "")
+seven_day_resets_at=\(.rate_limits.seven_day.resets_at // "")
+"' <<< "$input")"
 
 # Get git branch (empty outside a git repository; skip optional locks)
 git_branch=$(git -C "$cwd" --no-optional-locks branch --show-current 2>/dev/null)
