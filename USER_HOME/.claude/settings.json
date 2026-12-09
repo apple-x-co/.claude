@@ -1,15 +1,28 @@
 {
     "$schema": "https://json.schemastore.org/claude-code-settings.json",
+    "agentPushNotifEnabled": true,
+    "effortLevel": "high",
     "enabledPlugins": {
         "frontend-design@claude-plugins-official": false,
-        "security-guidance@claude-plugins-official": true
+        "security-guidance@claude-plugins-official": true,
+        "eli5@claude-community": true,
+        "claude-security@claude-plugins-official": true
     },
     "env": {
         "CLAUDE_CODE_NO_FLICKER": "1",
         "CLAUDE_CODE_DISABLE_MOUSE_CLICKS": "1"
     },
     "extraKnownMarketplaces": {
+        "claude-plugins-official": {
+            "source": {
+                "source": "github",
+                "repo": "anthropics/claude-plugins-official"
+            }
+        }
     },
+    "language": "Japanese",
+    "model": "opus",
+    "outputStyle": "Concise",
     "permissions": {
         "deny": [
             "Bash(sudo:*)",
@@ -44,16 +57,14 @@
             "Bash(git rebase:*)",
             "Bash(git tag:*)",
             "Bash(npm publish:*)"
-        ]
+        ],
+        "defaultMode": "default"
     },
-    "language": "Japanese",
-    "model": "opusplan",
-    "effortLevel": "high",
     "plansDirectory": "./",
+    "remoteControlAtStartup": false,
     "statusLine": {
         "type": "command",
         "command": "/bin/bash ~/.claude/statusline-command.sh"
     },
-    "outputStyle": "Explanatory",
-    "remoteControlAtStartup": false
+    "theme": "auto"
 }
