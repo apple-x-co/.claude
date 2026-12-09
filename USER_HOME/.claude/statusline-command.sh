@@ -3,50 +3,62 @@
 # Read JSON input from stdin
 input=$(cat)
 
-# Extract data from JSON
-cwd=$(echo "$input" | jq -r '.workspace.current_dir')
-model=$(echo "$input" | jq -r '.model.display_name')
+# Extract data from JSON (one value per line)
+{
+    read -r cwd
+    read -r model
+    read -r context_pct
+    read -r five_hour_used
+    read -r five_hour_resets_at
+    read -r seven_day_used
+    read -r seven_day_resets_at
+} < <(jq -r '
+    .workspace.current_dir,
+    .model.display_name,
+    (.context_window.used_percentage // "" | if . == "" then . else floor end),
+    (.rate_limits.five_hour.used_percentage // ""),
+    (.rate_limits.five_hour.resets_at // ""),
+    (.rate_limits.seven_day.used_percentage // ""),
+    (.rate_limits.seven_day.resets_at // "")
+' <<< "$input")
 
-# Get git branch if in a git repository (skip optional locks)
-git_branch=""
-if git -C "$cwd" rev-parse --git-dir > /dev/null 2>&1; then
-    git_branch=$(git -C "$cwd" --no-optional-locks branch --show-current 2>/dev/null)
-    if [ -n "$git_branch" ]; then
-        git_branch="$git_branch"
-    fi
-fi
+# Get git branch (empty outside a git repository; skip optional locks)
+git_branch=$(git -C "$cwd" --no-optional-locks branch --show-current 2>/dev/null)
 
-# Calculate context window percentage
-usage=$(echo "$input" | jq '.context_window.current_usage')
+# Context window percentage
 context_info="(unused context)"
-if [ "$usage" != "null" ]; then
-    current=$(echo "$usage" | jq '.input_tokens + .cache_creation_input_tokens + .cache_read_input_tokens')
-    size=$(echo "$input" | jq '.context_window.context_window_size')
-    pct=$((current * 100 / size))
-    context_info="${pct}% context"
+if [ -n "$context_pct" ]; then
+    context_info="${context_pct}% context"
 fi
 
-# Calculate rate limit info (5-hour window)
-rate_info=""
-rate_used=$(echo "$input" | jq '.rate_limits.five_hour.used_percentage // empty')
-rate_resets_at=$(echo "$input" | jq '.rate_limits.five_hour.resets_at // empty')
-if [ -n "$rate_used" ] && [ -n "$rate_resets_at" ]; then
-    now=$(date +%s)
-    remaining_sec=$((rate_resets_at - now))
+# Format " | <icon> <used>% (↺<time until reset>)" for a rate limit window
+format_rate_limit() {
+    local icon=$1 used=$2 resets_at=$3
+    if [ -z "$used" ] || [ -z "$resets_at" ]; then
+        return
+    fi
+
+    local remaining_sec=$((resets_at - $(date +%s)))
+    local reset_str
     if [ "$remaining_sec" -le 0 ]; then
         reset_str="まもなくリセット"
     else
-        remaining_min=$((remaining_sec / 60))
-        hours=$((remaining_min / 60))
-        mins=$((remaining_min % 60))
-        if [ "$hours" -gt 0 ]; then
+        local remaining_min=$((remaining_sec / 60))
+        local days=$((remaining_min / 1440))
+        local hours=$((remaining_min % 1440 / 60))
+        local mins=$((remaining_min % 60))
+        if [ "$days" -gt 0 ]; then
+            reset_str="${days}d${hours}h"
+        elif [ "$hours" -gt 0 ]; then
             reset_str="${hours}h${mins}m"
         else
             reset_str="${mins}m"
         fi
     fi
-    rate_info=" | ⚡ ${rate_used}% (↺${reset_str})"
-fi
+    printf " | %s %s%% (↺%s)" "$icon" "$used" "$reset_str"
+}
+
+rate_info="$(format_rate_limit ⚡ "$five_hour_used" "$five_hour_resets_at")$(format_rate_limit 📅 "$seven_day_used" "$seven_day_resets_at")"
 
 # Output the status line
 printf "📁 %s | 🌿 %s | 🤖 %s | 📏 %s%s" "${cwd##*/}" "$git_branch" "$model" "$context_info" "$rate_info"
