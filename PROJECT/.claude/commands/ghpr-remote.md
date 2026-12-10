@@ -6,7 +6,7 @@ model: haiku
 argument-hint: [release] [advanced]
 ---
 
-> version: 2.1.2
+> version: 2.1.3
 
 ## Context
 
@@ -60,33 +60,40 @@ Context の `Remote branches` を使う（取り直さない）。更新が新�
 git fetch --no-tags --quiet origin '+refs/heads/<head>:refs/remotes/origin/<head>' '+refs/heads/<base>:refs/remotes/origin/<base>'
 ```
 
-成功したら続けて実行する。差分は三点（`...`）で取り、PR の差分と一致させる。
+成功したら続けて実行する。差分は三点（`...`）で取り、PR の差分と一致させる。失敗は出力の文字列ではなく終了コードで見分けるため、各コマンドに `|| echo "=== FAILED: ..."` を付ける。
 
 ```bash
 echo "=== EXISTING_PR ==="
-gh pr list --head '<head>' --base '<base>' --state open --json number,url
+gh pr list --head '<head>' --base '<base>' --state open --json number,url || echo "=== FAILED: EXISTING_PR (exit $?) ==="
 echo "=== COMMIT_COUNT ==="
-git rev-list --count 'origin/<base>..origin/<head>'
-echo "=== COMMITS ==="
-git log 'origin/<base>..origin/<head>' --pretty=tformat:"### %h %s%n%b" --reverse
+git rev-list --count 'origin/<base>..origin/<head>' || echo "=== FAILED: COMMIT_COUNT (exit $?) ==="
 echo "=== FILES ==="
-git diff 'origin/<base>...origin/<head>' --name-status
+git diff 'origin/<base>...origin/<head>' --name-status || echo "=== FAILED: FILES (exit $?) ==="
 echo "=== NUMSTAT ==="
-git diff 'origin/<base>...origin/<head>' --numstat
+git diff 'origin/<base>...origin/<head>' --numstat || echo "=== FAILED: NUMSTAT (exit $?) ==="
 echo "=== STAT ==="
-git diff 'origin/<base>...origin/<head>' --shortstat
+git diff 'origin/<base>...origin/<head>' --shortstat || echo "=== FAILED: STAT (exit $?) ==="
 ```
 
 読み取り方:
 
-- コミット数: `COMMIT_COUNT` の数値（`COMMITS` の本文に `###` で始まる行があり得るので、行数では数えない）
+- コミット数: `COMMIT_COUNT` の数値
 - 変更ファイル数と追加・削除行数の合計: `STAT`
 - ファイルごとの新規 / 更新 / 削除: `FILES` の `A` / `M` / `D`。ファイルごとの行数: `NUMSTAT`
 - 既存 PR: `EXISTING_PR` が空配列でなければある
 
-`gh` が認証エラーを返したら「`gh auth login` で認証してください」と伝えて終了する。`git` のコマンドがエラー（`fatal:` で始まる行）を返したら、空の出力を「差分なし」とは扱わず、エラー内容を伝えて終了する。shallow clone で merge base が見つからないときは、`git fetch --unshallow origin` を実行してからやり直すよう案内する。
+`=== FAILED:` で始まる行があれば、空の出力を「差分なし」とは扱わず、その前に出たエラー内容を伝えて終了する。
+
+- `EXISTING_PR` が認証エラーで失敗したときは「`gh auth login` で認証してください」と伝える
+- `no merge base` で失敗したとき（shallow clone で共通の祖先がない）は、`git fetch --unshallow origin` を実行してからやり直すよう案内する
 
 コミット数が0、または `STAT` が空（コミットはあるが、変更を打ち消し合って差分がない）なら「base との差分がありません」と伝えて終了する。既存 PR があれば、その番号と URL も添える。
+
+差分があれば、コミットの一覧を取得する。コミットの本文には `=== FAILED:` や `fatal:` のような行も含まれ得るので、上のコマンドとは分けて単独で実行し、このコマンドの終了コードで成否を判断する。失敗したらエラー内容を伝えて終了する。本文に `###` で始まる行もあり得るので、コミット数はこの出力からは数えない。
+
+```bash
+git log 'origin/<base>..origin/<head>' --pretty=tformat:"### %h %s%n%b" --reverse
+```
 
 既存 PR がある場合、新しいコミットはすでにその PR に反映されている（head はリモートにあるため）。`AskUserQuestion` で対応を選んでもらう。
 

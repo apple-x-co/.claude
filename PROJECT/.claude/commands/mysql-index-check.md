@@ -3,7 +3,7 @@ allowed-tools: AskUserQuestion, Bash(find:*), Bash(cat:*), Bash(ls:*), Bash(grep
 description: MySQLのスキーマ定義とSQLクエリを分析し、本当に不足しているインデックスを検出する
 ---
 
-> version: 1.2.1
+> version: 1.2.2
 
 ## Your task
 
@@ -11,9 +11,11 @@ MySQL のスキーマ定義ファイルと SQL クエリファイルのアクセ
 
 ### 1. 前提を確認する
 
-先に `find . -name '*.sql' -not -path '*/vendor/*' -not -path '*/node_modules/*'` で `.sql` ファイルのあるディレクトリを探す。1件も見つからなければ「`.sql` ファイルが見つかりません」と伝えて終了する。
+先に `find . -name '*.sql' -not -path '*/vendor/*' -not -path '*/node_modules/*'` で `.sql` ファイルのあるディレクトリを探す。
 
-続けて `AskUserQuestion` で次の4つを1回で聞く（`multiSelect` は `false`、選択肢は各質問で最大4件）。選択肢にないものは「Other」に入力してもらう。
+見つかったら、続けて `AskUserQuestion` で次の4つを1回で聞く（`multiSelect` は `false`、選択肢は各質問で最大4件）。選択肢にないもの（`../sql` のようにカレントディレクトリの外にあるディレクトリなど）は「Other」に入力してもらう。
+
+1件も見つからなかったときは終了せず、スキーマ定義と SQL クエリのディレクトリをチャットで聞く（`../sql` のようにカレントディレクトリの外のパスでもよい）。ディレクトリの質問は、候補がないと `AskUserQuestion` に必要な2つ以上の選択肢を作れないため。答えをもらったら、残りの2つ（MySQL ver、Small table）を `AskUserQuestion` で聞く。
 
 | question | header | 選択肢 |
 |---|---|---|
