@@ -46,6 +46,7 @@ TEMPLATE=/path/to/this/repository
 
    - `model`: `opus`、`language`: `Japanese`、`outputStyle`: `Concise`
    - `permissions.deny`: `sudo`、`rm -rf`、DB クライアント（`mysql` / `psql` など）の実行、`.env` の読み書き、SSH 鍵（`.ssh/` の中、`id_rsa` / `id_ed25519`、`*.key`）の読み取り、`.ssh/` と `secrets/` の中の書き込みを禁止
+     - `Read` / `Edit` の deny が効くのは、Claude の組み込みファイルツールと、Bash で Claude Code が判別できるコマンド（`cat` など）やリダイレクトだけです。スクリプトが中でファイルを開く場合などは防げません。OS レベルで制限するにはサンドボックスを使います（[権限設定のドキュメント](https://code.claude.com/docs/en/permissions)）
    - `permissions.ask`: `rm`、`curl`、`git push` / `git reset` / `git rebase` などは毎回確認
    - `enabledPlugins`: 公式マーケットプレイス（`claude-plugins-official`）のセキュリティ系プラグインと、コミュニティマーケットプレイス（`claude-community`）の `eli5` など。どちらのマーケットプレイスも `extraKnownMarketplaces` に登録しています
 

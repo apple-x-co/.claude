@@ -3,7 +3,7 @@ allowed-tools: AskUserQuestion, Bash(find:*), Bash(cat:*), Bash(ls:*), Bash(grep
 description: MySQLのスキーマ定義とSQLクエリを分析し、本当に不足しているインデックスを検出する
 ---
 
-> version: 1.2.0
+> version: 1.2.1
 
 ## Your task
 
@@ -11,14 +11,14 @@ MySQL のスキーマ定義ファイルと SQL クエリファイルのアクセ
 
 ### 1. 前提を確認する
 
-先に `find . -name '*.sql' -not -path '*/vendor/*' -not -path '*/node_modules/*'` で `.sql` ファイルのあるディレクトリを探す。
+先に `find . -name '*.sql' -not -path '*/vendor/*' -not -path '*/node_modules/*'` で `.sql` ファイルのあるディレクトリを探す。1件も見つからなければ「`.sql` ファイルが見つかりません」と伝えて終了する。
 
 続けて `AskUserQuestion` で次の4つを1回で聞く（`multiSelect` は `false`、選択肢は各質問で最大4件）。選択肢にないものは「Other」に入力してもらう。
 
 | question | header | 選択肢 |
 |---|---|---|
-| スキーマ定義（CREATE TABLE）のディレクトリはどれですか？ | Schema dir | 見つかったディレクトリ（`CREATE TABLE` を含むものを優先） |
-| SQL クエリのディレクトリはどれですか？ | Query dir | 見つかったディレクトリ（`SELECT` を含むものを優先） |
+| スキーマ定義（CREATE TABLE）のディレクトリはどれですか？ | Schema dir | 見つかったディレクトリ最大3件（`CREATE TABLE` を含むものを優先）、プロジェクト全体（`.`） |
+| SQL クエリのディレクトリはどれですか？ | Query dir | 見つかったディレクトリ最大3件（`SELECT` を含むものを優先）、プロジェクト全体（`.`） |
 | MySQL のバージョンはどれですか？ | MySQL ver | MySQL 8.0 / Aurora MySQL 3.x、MySQL 8.4、MySQL 5.7 / Aurora MySQL 2.x |
 | 件数の少ないマスターテーブル（数十件以下）はありますか？ | Small table | なし、わからない（ある場合は Other にテーブル名を入力） |
 

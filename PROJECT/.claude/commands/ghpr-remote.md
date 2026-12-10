@@ -6,7 +6,7 @@ model: haiku
 argument-hint: [release] [advanced]
 ---
 
-> version: 2.1.1
+> version: 2.1.2
 
 ## Context
 
@@ -84,7 +84,9 @@ git diff 'origin/<base>...origin/<head>' --shortstat
 - ファイルごとの新規 / 更新 / 削除: `FILES` の `A` / `M` / `D`。ファイルごとの行数: `NUMSTAT`
 - 既存 PR: `EXISTING_PR` が空配列でなければある
 
-`gh` が認証エラーを返したら「`gh auth login` で認証してください」と伝えて終了する。コミット数が0、または `STAT` が空（コミットはあるが、変更を打ち消し合って差分がない）なら「base との差分がありません」と伝えて終了する。
+`gh` が認証エラーを返したら「`gh auth login` で認証してください」と伝えて終了する。`git` のコマンドがエラー（`fatal:` で始まる行）を返したら、空の出力を「差分なし」とは扱わず、エラー内容を伝えて終了する。shallow clone で merge base が見つからないときは、`git fetch --unshallow origin` を実行してからやり直すよう案内する。
+
+コミット数が0、または `STAT` が空（コミットはあるが、変更を打ち消し合って差分がない）なら「base との差分がありません」と伝えて終了する。既存 PR があれば、その番号と URL も添える。
 
 既存 PR がある場合、新しいコミットはすでにその PR に反映されている（head はリモートにあるため）。`AskUserQuestion` で対応を選んでもらう。
 
