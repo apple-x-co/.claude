@@ -1,11 +1,10 @@
 ---
-name: code-review-coderabbit
 description: CodeRabbit CLI を使用してAI駆動の包括的なコードレビューを実施。バグ、セキュリティ脆弱性、パフォーマンス問題を検出
 allowed-tools: Bash(coderabbit:*)
 argument-hint: [--committed|--uncommitted] [--include-untracked] [--base <branch>|--base-commit <commit>] [--dir <path>] [--deep] [--fresh] [-c <file>...]
 ---
 
-> version: 1.3.0
+> version: 1.3.1
 
 # CodeRabbit CLI - AI Code Review
 

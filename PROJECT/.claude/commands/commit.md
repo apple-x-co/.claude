@@ -1,10 +1,11 @@
 ---
 allowed-tools: Bash(git status:*), Bash(git commit:*), Bash(git log:*), Bash(git branch:*), Bash(git diff:*), AskUserQuestion
 description: Create a git commit
+disable-model-invocation: true
 model: haiku
 ---
 
-> version: 1.2.0
+> version: 1.3.0
 
 ## Context
 

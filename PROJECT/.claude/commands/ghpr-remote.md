@@ -1,11 +1,12 @@
 ---
 allowed-tools: Bash(gh:*), Bash(git log:*), Bash(git rev-list:*), Bash(git branch:*), Bash(git diff:*), Bash(git fetch:*), Bash(echo:*), AskUserQuestion
 description: Create a GitHub Pull Request between two remote branches (default: current branch → develop, release: develop → main, advanced: 3 candidates with impact table)
+disable-model-invocation: true
 model: haiku
 argument-hint: [release] [advanced]
 ---
 
-> version: 2.0.0
+> version: 2.1.0
 
 ## Context
 

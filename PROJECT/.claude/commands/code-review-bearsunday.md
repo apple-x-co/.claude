@@ -1,10 +1,9 @@
 ---
-name: code-review-bearsunday
 allowed-tools: Bash(git diff:*), Bash(git status:*), Bash(git branch:*), Read
 description: BEAR.Sunday / Ray.Di の観点で、コミット前の変更をレビュー
 ---
 
-> version: 1.2.0
+> version: 1.2.1
 
 ## Context
 

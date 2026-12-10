@@ -1,11 +1,10 @@
 ---
-name: code-review-codex
 description: Codex CLI の `codex review` を使用してAI駆動のコードレビューを実施。P0〜P3 の優先度付きで、作者が実際に直すべきバグを検出
 allowed-tools: Bash(codex review:*)
 argument-hint: [--uncommitted|--base <branch>|--commit <sha> [--title <title>]|<custom instructions>] [-c <key=value>]
 ---
 
-> version: 1.1.0
+> version: 1.1.1
 
 # Codex CLI - AI Code Review
 
