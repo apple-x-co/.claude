@@ -3,7 +3,7 @@ allowed-tools: AskUserQuestion, Bash(find:*), Bash(cat:*), Bash(ls:*), Bash(grep
 description: MySQLのスキーマ定義とSQLクエリを分析し、本当に不足しているインデックスを検出する
 ---
 
-> version: 1.2.2
+> version: 1.2.3
 
 ## Your task
 
@@ -69,11 +69,12 @@ FK の自動インデックスで足りるパターン（そのカラムだけ�
 ステップ3のパターンごとに、ステップ2の既存インデックス（左端からのプレフィックスを含む）で足りるかを確かめ、足りないものを「不足候補」にする。
 
 - 単独カラムの候補: `WHERE` / `JOIN ON` のカラム
-- 複合インデックスの候補: 同じクエリで `WHERE` の等価条件と `ORDER BY` / `GROUP BY` が使われている場合、等価条件のカラムを先に、`ORDER BY` / `GROUP BY` のカラムを後ろに並べる
+- 複合インデックスの候補: 同じクエリで `WHERE` の等価条件と `ORDER BY` / `GROUP BY` が使われている場合、等価条件のカラムを先に、`ORDER BY` / `GROUP BY` のカラムを後ろに並べる。`ORDER BY` / `GROUP BY` のカラムのうち、等価条件のカラムとして先に並べたものは重ねない（例: `WHERE tenant_id = ? ORDER BY tenant_id, created_at` → `(tenant_id, created_at)`）
 - `ORDER BY ... LIMIT` の候補: `WHERE` のない `ORDER BY` に `LIMIT` が付いている場合、`ORDER BY` のカラム（優先度は低い）
 - 既存インデックスの左端プレフィックスでカバーされていれば「不足なし」とする。ただし次の場合はカバーされていない
     - 条件のカラムに関数をかけている（`DATE(created_at) = ...` など）。普通のインデックス `(created_at)` は使われず、同じ式の関数インデックスか生成カラムのインデックスが要る（下の注記を参照）
     - `ORDER BY` に ASC と DESC が混ざっている（`ORDER BY a ASC, b DESC` など）。インデックスの各カラムの向きが `ORDER BY` と同じか、すべて逆でないとソートに使えない。8.0 以降は DESC 付きのインデックス（`(a ASC, b DESC)`）で対応できる。5.7 は DESC を無視するので、混在した並び順にはインデックスを使えない
+        - 等価条件で定数に固定されたカラムは、向きの判定から外す（`WHERE tenant_id = ? ORDER BY tenant_id ASC, created_at DESC` は `ORDER BY created_at DESC` と同じ扱いで、`(tenant_id, created_at)` で足りる）。リファレンスにこの形そのものの例はないので、結果には「`EXPLAIN` で `Using filesort` が出ないことを確かめる」と注記する
 
 補足して注記すること:
 
