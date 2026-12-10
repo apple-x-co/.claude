@@ -1,14 +1,17 @@
 # Claude Code 設定テンプレート
 
-Claude Code で使う設定ファイルやカスタムコマンドの雛形をまとめたリポジトリです。
+[Claude Code](https://code.claude.com/docs) で使う設定ファイルとカスタムコマンドの雛形をまとめたリポジトリです。必要なものを自分の環境やプロジェクトにコピーして使います。
 
 ## 構成
 
-| パス | 配置先 | 内容 |
+| パス | コピー先 | 内容 |
 |---|---|---|
-| `USER_HOME/.claude/` | `~/.claude/` | 全プロジェクト共通の `CLAUDE.md`、`settings.json`、ステータスライン |
-| `PROJECT/.claude/commands/` | プロジェクトの `.claude/commands/` | カスタムコマンド（`/commit` など） |
-| `PROJECT/CLAUDE-proposal.md` | プロジェクトの `CLAUDE.md` | 新規プロジェクト用の `CLAUDE.md` の雛形 |
+| `USER_HOME/.claude/CLAUDE.md` | `~/.claude/CLAUDE.md` | 全プロジェクト共通の指示（口調、事実確認、実装方針など） |
+| `USER_HOME/.claude/settings.json` | `~/.claude/settings.json` | ユーザー設定（モデル、権限、プラグイン、ステータスラインなど） |
+| `USER_HOME/.claude/statusline-command.sh` | `~/.claude/statusline-command.sh` | ステータスラインを表示するスクリプト |
+| `PROJECT/.claude/commands/` | プロジェクトの `.claude/commands/` | カスタムコマンド（下の「コマンド一覧」を参照） |
+
+`.claude/commands/` と `memory/` は、このリポジトリを編集するときに使うものです。コピーする必要はありません。
 
 以降の例では、このリポジトリの場所を `$TEMPLATE` とします。
 
@@ -24,6 +27,8 @@ TEMPLATE=/path/to/this/repository
    cp "$TEMPLATE/USER_HOME/.claude/CLAUDE.md" "$TEMPLATE/USER_HOME/.claude/statusline-command.sh" ~/.claude/
    ```
 
+   `CLAUDE.md` は日本語で書かれていて、「頼まれたときだけ編集する」「確認してから答える」などの方針が入っています。好みに合わせて書き換えてください。
+
 2. `settings.json` は、`~/.claude/settings.json` がなければそのままコピーします。
 
    ```sh
@@ -36,35 +41,74 @@ TEMPLATE=/path/to/this/repository
    diff ~/.claude/settings.json "$TEMPLATE/USER_HOME/.claude/settings.json"
    ```
 
-3. ステータスラインのスクリプトは `jq` を使うので、入っていなければインストールします（macOS なら `brew install jq`）。
+   主な設定は次のとおりです。
 
-## 新規プロジェクトで使う
+   - `model`: `opus`、`language`: `Japanese`、`outputStyle`: `Concise`
+   - `permissions.deny`: `sudo`、`rm -rf`、DB クライアント（`mysql` / `psql` など）の実行、`.env` や SSH 鍵の読み書きを禁止
+   - `permissions.ask`: `rm`、`curl`、`git push` / `git reset` / `git rebase` などは毎回確認
+   - `enabledPlugins`: 公式マーケットプレイスのセキュリティ系プラグインなど
 
-コードを書き始める前に、何を作るか・やらないことを `CLAUDE.md` に書いておきます。
+3. ステータスラインのスクリプトは `jq` を使うので、入っていなければインストールします（macOS なら `brew install jq`）。表示は次のような形です。
 
-1. 使いたいコマンドをコピーします（必要なものだけで構いません）。
-
-   ```sh
-   mkdir -p .claude/commands
-   cp "$TEMPLATE/PROJECT/.claude/commands/commit.md" .claude/commands/
+   ```text
+   📁 my-app | 🌿 main | 🤖 Opus | 📏 42% context | ⚡ 30% (↺2h15m) | 📅 12% (↺3d4h)
    ```
 
-2. 雛形を `CLAUDE.md` としてコピーし、各見出しのコメントを参考に埋めます。
+   左から、ディレクトリ名、Git ブランチ、モデル、コンテキストの使用率、5時間枠と7日枠の利用上限の使用率（↺ はリセットまでの時間）です。利用上限の項目は、その情報がないときは表示されません。
 
-   ```sh
-   cp "$TEMPLATE/PROJECT/CLAUDE-proposal.md" CLAUDE.md
-   ```
+## コマンド一覧
 
-   「スコープ外」はコードに残らない情報なので、特に書いておくのがおすすめです。
+`PROJECT/.claude/commands/` のコマンドです。プロジェクトの `.claude/commands/` に置くと、Claude Code で `/コマンド名` として使えます。必要なものだけコピーしてください。
 
-## 既存プロジェクトに後から追加する
+| コマンド | 内容 | 引数 | 必要なもの |
+|---|---|---|---|
+| `/commit` | ステージ済みの変更からコミットメッセージの候補を3つ出し、選んだものでコミットする | なし | - |
+| `/ghpr-remote` | リモートブランチ間の Pull Request を作る。既定は現在のブランチ → `develop` | `[release]`（`develop` → `main`）`[advanced]`（候補3つと影響範囲の表） | `gh` |
+| `/code-review-codex` | Codex CLI でレビューし、P0〜P3 の優先度付きで指摘を出す | `codex review` のオプション（`--base <branch>` など） | `codex` |
+| `/code-review-coderabbit` | CodeRabbit CLI でレビューする | `coderabbit` のオプション（`--base <branch>` など） | `coderabbit` |
+| `/code-review-bearsunday` | BEAR.Sunday / Ray.Di の観点で、コミット前の変更をレビューする | なし | - |
+| `/gen-claude-md` | これから作るプロジェクトの `CLAUDE.md` を、質問に答えながら作る（コードがない段階の `/init`） | 作りたいもののひとこと説明 | - |
+| `/feature` | 新機能・機能変更の計画のたたき台を作る（コードは書かない） | 実現したいことの説明 | - |
+| `/implement-task` | 修正・変更依頼を、調査・確認・計画・実装・検証まで進める | 依頼内容 | - |
+| `/mysql-index-check` | スキーマ定義（`.sql`）とクエリから、足りないインデックスを探す。MySQL 5.7 / 8.0 / 8.4 に対応 | なし（ディレクトリやバージョンは実行中に質問） | - |
 
-既存のコードがあるときは、`CLAUDE.md` を一から書かずに `/init` で下書きを作ります。
+補足:
 
-1. 使いたいコマンドをコピーします（新規プロジェクトの手順 1 と同じです）。
+- `/commit`、`/ghpr-remote`、`/implement-task`、`/gen-claude-md` は、Claude が自分の判断で呼び出さないように `disable-model-invocation: true` を付けています。`/コマンド名` と入力したときだけ動きます。
+- `/commit` と `/ghpr-remote` は、速さとコストを考えて `model: haiku` で動きます。
+- コードレビュー系のコマンドは指摘を出すだけで、修正は頼んだときだけ行います。
+- `/code-review-bearsunday` は BEAR.Sunday のプロジェクト向けです。ファイル内のコメントの位置に、プロジェクト固有の観点を書き足せます。
 
-2. Claude Code で `/init` を実行します。コードベースを解析して、ビルドコマンド・テストの手順・規約を書いた `CLAUDE.md` を作ります。すでに `CLAUDE.md` があるときは、上書きせずに改善案を出します。
+## プロジェクトに入れる
 
-3. コードからはわからないことを書き足します。`CLAUDE-proposal.md` の「技術選定」（選んだ理由）や「スコープ外」が参考になります。
+### コマンドを使えるようにする
 
-コードを読めばわかること（ディレクトリ構成や一般的な規約など）は書かなくて大丈夫です。詳しくは公式ドキュメントの [Best practices](https://code.claude.com/docs/en/best-practices) と [Memory](https://code.claude.com/docs/en/memory) を見てください。
+使いたいコマンドを、プロジェクトの `.claude/commands/` にコピーします（必要なものだけで構いません）。新規でも既存でも手順は同じです。
+
+```sh
+mkdir -p .claude/commands
+cp "$TEMPLATE/PROJECT/.claude/commands/commit.md" .claude/commands/
+```
+
+### プロジェクトの `CLAUDE.md` を用意する
+
+`CLAUDE.md` は、Claude Code がそのプロジェクトで作業するときに毎回読む説明書です。技術選定の理由や、やらないこと（スコープ外）など、コードを読んでもわからないことを書いておきます。
+
+作り方は、コードがあるかどうかで変わります。
+
+**これからコードを書き始めるとき**は、`/gen-claude-md` をプロジェクトにコピーして実行します（コピーは上の「コマンドを使えるようにする」と同じ手順です）。
+
+```text
+/gen-claude-md 社内勉強会の出欠を管理する Web アプリ。Laravel で作る予定
+```
+
+ひとことの説明から、「プロジェクト概要」「主要機能」「技術選定」「スコープ外」の下書きを作り、足りないところを質問してきます。答えていくと内容が埋まり、最後に確認してから `CLAUDE.md` に書き込みます。決まっていないことは「（未定）」のままで構いません。
+
+コードが増えてきたら `/init` を実行すると、ビルドやテストのコマンドなどの改善案を出してもらえます。
+
+**すでにコードがあるとき**は、一から書かずに `/init` で下書きを作ります。
+
+1. Claude Code で `/init` を実行します。コードベースを解析して、ビルドコマンド・テストの手順・規約を書いた `CLAUDE.md` を作ります。すでに `CLAUDE.md` があるときは、上書きせずに改善案を出します。
+2. コードからはわからないこと（技術を選んだ理由や、やらないこと）を書き足します。
+
+どちらの場合も、コードを読めばわかること（ディレクトリ構成や一般的な規約など）は書かなくて大丈夫です。詳しくは公式ドキュメントの [Best practices](https://code.claude.com/docs/en/best-practices) と [Memory](https://code.claude.com/docs/en/memory) を見てください。
