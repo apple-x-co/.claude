@@ -3,7 +3,7 @@ allowed-tools: AskUserQuestion, Bash(find:*), Bash(cat:*), Bash(ls:*), Bash(grep
 description: MySQLのスキーマ定義とSQLクエリを分析し、本当に不足しているインデックスを検出する
 ---
 
-> version: 1.2.3
+> version: 1.2.4
 
 ## Your task
 
@@ -69,7 +69,9 @@ FK の自動インデックスで足りるパターン（そのカラムだけ�
 ステップ3のパターンごとに、ステップ2の既存インデックス（左端からのプレフィックスを含む）で足りるかを確かめ、足りないものを「不足候補」にする。
 
 - 単独カラムの候補: `WHERE` / `JOIN ON` のカラム
-- 複合インデックスの候補: 同じクエリで `WHERE` の等価条件と `ORDER BY` / `GROUP BY` が使われている場合、等価条件のカラムを先に、`ORDER BY` / `GROUP BY` のカラムを後ろに並べる。`ORDER BY` / `GROUP BY` のカラムのうち、等価条件のカラムとして先に並べたものは重ねない（例: `WHERE tenant_id = ? ORDER BY tenant_id, created_at` → `(tenant_id, created_at)`）
+- 複合インデックスの候補: 同じクエリで `WHERE` の等価条件と `ORDER BY` / `GROUP BY` が使われている場合、等価条件のカラムを先に、`ORDER BY` / `GROUP BY` のカラムを後ろに並べる。`ORDER BY` / `GROUP BY` のカラムのうち、等価条件のカラムとして先に並べたものは重ねない（例: `WHERE tenant_id = ? ORDER BY tenant_id, created_at` → `(tenant_id, created_at)`）。ただし次の場合は組み合わせない
+    - 等価条件と `ORDER BY` / `GROUP BY` のカラムが別のテーブルにある（`o.status = 1 ... ORDER BY u.name` など）。インデックスは1つのテーブルのカラムでしか作れないので、テーブルごとに単独カラムの候補として扱う。`ORDER BY` のカラムが結合で最初に読むテーブルのものでないとインデックスでソートできないことを注記する
+    - 等価条件が `OR` でつながっている、または `IN` に値が複数ある（`status = 1 OR archived = 1`、`status IN (1, 2)` など）。結果の全行でカラムの値が1つに決まらないので、後ろに並べたカラムの順にはならない
 - `ORDER BY ... LIMIT` の候補: `WHERE` のない `ORDER BY` に `LIMIT` が付いている場合、`ORDER BY` のカラム（優先度は低い）
 - 既存インデックスの左端プレフィックスでカバーされていれば「不足なし」とする。ただし次の場合はカバーされていない
     - 条件のカラムに関数をかけている（`DATE(created_at) = ...` など）。普通のインデックス `(created_at)` は使われず、同じ式の関数インデックスか生成カラムのインデックスが要る（下の注記を参照）
