@@ -21,9 +21,10 @@ TEMPLATE=/path/to/this/repository
 
 ## ユーザー設定を入れる（全プロジェクト共通）
 
-1. `CLAUDE.md` とステータスラインのスクリプトをコピーします。`~/.claude/CLAUDE.md` がすでにあるときは上書きされるので、先に中身を確認してください。
+1. `CLAUDE.md` とステータスラインのスクリプトをコピーします。`~/.claude/CLAUDE.md` や `~/.claude/statusline-command.sh` がすでにあるときは上書きされるので、先に中身を確認してください。
 
    ```sh
+   mkdir -p ~/.claude
    cp "$TEMPLATE/USER_HOME/.claude/CLAUDE.md" "$TEMPLATE/USER_HOME/.claude/statusline-command.sh" ~/.claude/
    ```
 
@@ -44,9 +45,9 @@ TEMPLATE=/path/to/this/repository
    主な設定は次のとおりです。
 
    - `model`: `opus`、`language`: `Japanese`、`outputStyle`: `Concise`
-   - `permissions.deny`: `sudo`、`rm -rf`、DB クライアント（`mysql` / `psql` など）の実行、`.env` や SSH 鍵の読み書きを禁止
+   - `permissions.deny`: `sudo`、`rm -rf`、DB クライアント（`mysql` / `psql` など）の実行、`.env` の読み書き、SSH 鍵（`.ssh/` の中、`id_rsa` / `id_ed25519`、`*.key`）の読み取り、`.ssh/` と `secrets/` の中の書き込みを禁止
    - `permissions.ask`: `rm`、`curl`、`git push` / `git reset` / `git rebase` などは毎回確認
-   - `enabledPlugins`: 公式マーケットプレイスのセキュリティ系プラグインなど
+   - `enabledPlugins`: 公式マーケットプレイス（`claude-plugins-official`）のセキュリティ系プラグインと、コミュニティマーケットプレイス（`claude-community`）の `eli5` など。どちらのマーケットプレイスも `extraKnownMarketplaces` に登録しています
 
 3. ステータスラインのスクリプトは `jq` を使うので、入っていなければインストールします（macOS なら `brew install jq`）。表示は次のような形です。
 
@@ -63,7 +64,7 @@ TEMPLATE=/path/to/this/repository
 | コマンド | 内容 | 引数 | 必要なもの |
 |---|---|---|---|
 | `/commit` | ステージ済みの変更からコミットメッセージの候補を3つ出し、選んだものでコミットする | なし | - |
-| `/ghpr-remote` | リモートブランチ間の Pull Request を作る。既定は現在のブランチ → `develop` | `[release]`（`develop` → `main`）`[advanced]`（候補3つと影響範囲の表） | `gh` |
+| `/ghpr-remote` | リモートブランチ間の Pull Request を作る。既定は現在のブランチ → `develop`（今のブランチが `develop` なら `develop` → `main`。`develop` がなければ `main` / `master` にする） | `[release]`（`develop` → `main`）`[advanced]`（候補3つと影響範囲の表） | `gh` |
 | `/code-review-codex` | Codex CLI でレビューし、P0〜P3 の優先度付きで指摘を出す | `codex review` のオプション（`--base <branch>` など） | `codex` |
 | `/code-review-coderabbit` | CodeRabbit CLI でレビューする | `coderabbit` のオプション（`--base <branch>` など） | `coderabbit` |
 | `/code-review-bearsunday` | BEAR.Sunday / Ray.Di の観点で、コミット前の変更をレビューする | なし | - |

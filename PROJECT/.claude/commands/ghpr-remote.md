@@ -6,7 +6,7 @@ model: haiku
 argument-hint: [release] [advanced]
 ---
 
-> version: 2.1.0
+> version: 2.1.1
 
 ## Context
 
@@ -39,6 +39,7 @@ Context の `Remote branches` を使う（取り直さない）。更新が新�
 - それ以外の場合:
     - head: `Current branch` が候補にあり、`develop` / `main` / `master` 以外ならそれ。そうでなければ `develop`（なければ `main` / `master`）
     - base: head が `develop` なら `main`（なければ `master`）。それ以外は `develop`（なければ `main` / `master`）
+    - base が head と同じになる場合は、`develop` / `main` / `master` のうち head 以外で候補にあるもの、なければ候補の先頭から head 以外のものにする
 
 `AskUserQuestion` で2つの質問を1回で出す（`multiSelect` は `false`）。選択肢はどちらも推奨を先頭に置いて最大4件にし、同じブランチを重複させない。
 
@@ -83,7 +84,7 @@ git diff 'origin/<base>...origin/<head>' --shortstat
 - ファイルごとの新規 / 更新 / 削除: `FILES` の `A` / `M` / `D`。ファイルごとの行数: `NUMSTAT`
 - 既存 PR: `EXISTING_PR` が空配列でなければある
 
-`gh` が認証エラーを返したら「`gh auth login` で認証してください」と伝えて終了する。コミット数が0なら「base との差分がありません」と伝えて終了する。
+`gh` が認証エラーを返したら「`gh auth login` で認証してください」と伝えて終了する。コミット数が0、または `STAT` が空（コミットはあるが、変更を打ち消し合って差分がない）なら「base との差分がありません」と伝えて終了する。
 
 既存 PR がある場合、新しいコミットはすでにその PR に反映されている（head はリモートにあるため）。`AskUserQuestion` で対応を選んでもらう。
 
@@ -164,7 +165,10 @@ PR に書く情報（コミットの内容、ファイル名、機能名、件�
 - 「関連情報」「テスト」は、ステップ3の出力から読み取れないときは節ごと省く
 - Breaking Change があれば、タイトルの先頭に ⚡️ を付け、本文に `## ⚠️ Breaking Changes` を足す
 
-`AskUserQuestion` で候補を選んでもらう。`question` は "PR のタイトルと本文を選択してください"、`header` は "Pull Request"、`multiSelect` は `false`。各候補のタイトルを `label` に、「詳細版（推奨）」などの種類と本文の最初の1〜2行を `description` に入れる。
+候補を `AskUserQuestion` で確認する。`header` は "Pull Request"、`multiSelect` は `false`。
+
+- 通常モード: 候補のタイトルと本文の全体を先に表示し、`question` は "この内容で PR を作成（更新）しますか？"、選択肢は「この内容で作成（更新）する（推奨）」と「キャンセル」の2つにする（`AskUserQuestion` の選択肢は2〜4個必要なため）。キャンセルなら「処理をキャンセルしました」と伝えて終了する
+- 詳細モード: `question` は "PR のタイトルと本文を選択してください"。各候補のタイトルを `label` に、「詳細版（推奨）」などの種類と本文の最初の1〜2行を `description` に入れる
 
 ### 5. PR を作成・更新する
 
