@@ -1,12 +1,12 @@
 ---
-allowed-tools: Bash(gh:*), Bash(git log:*), Bash(git rev-list:*), Bash(git branch:*), Bash(git diff:*), Bash(git fetch:*), Bash(echo:*), AskUserQuestion
+allowed-tools: Bash(gh:*), Bash(git log:*), Bash(git rev-list:*), Bash(git branch:*), Bash(git diff:*), Bash(git -c core.quotePath=false diff:*), Bash(git fetch:*), Bash(echo:*), AskUserQuestion
 description: Create a GitHub Pull Request between two remote branches (default: current branch → develop, release: develop → main, advanced: 3 candidates with impact table)
 disable-model-invocation: true
 model: haiku
 argument-hint: [release] [advanced]
 ---
 
-> version: 2.1.4
+> version: 2.1.5
 
 ## Context
 
@@ -37,9 +37,9 @@ Context の `Remote branches` を使う（取り直さない）。一覧は `ori
 
 - `Arguments` に `release` があり、候補に `develop` と `main`（なければ `master`）がある場合: head は `develop`、base は `main`（なければ `master`）
 - それ以外の場合:
-    - head: `Current branch` が候補にあり、`develop` / `main` / `master` 以外ならそれ。そうでなければ `develop`（なければ `main` / `master`）
+    - head: `Current branch` が候補にあり、`develop` / `main` / `master` 以外ならそれ。そうでなければ `develop`（なければ `main` / `master`。どれもなければ候補の先頭）
     - base: head が `develop` なら `main`（なければ `master`）。それ以外は `develop`（なければ `main` / `master`）
-    - base が head と同じになる場合は、`develop` / `main` / `master` のうち head 以外で候補にあるもの、なければ候補の先頭から head 以外のものにする
+    - base が決まらない（`develop` / `main` / `master` がどれも候補にない）場合や、head と同じになる場合は、`develop` / `main` / `master` のうち head 以外で候補にあるもの、なければ候補の先頭から head 以外のものにする
 
 `AskUserQuestion` で2つの質問を1回で出す（`multiSelect` は `false`）。選択肢はどちらも推奨を先頭に置いて最大4件にし、同じブランチを重複させない。
 
@@ -60,7 +60,7 @@ Context の `Remote branches` を使う（取り直さない）。一覧は `ori
 git fetch --no-tags --quiet origin '+refs/heads/<head>:refs/remotes/origin/<head>' '+refs/heads/<base>:refs/remotes/origin/<base>'
 ```
 
-成功したら続けて実行する。差分は三点（`...`）で取り、PR の差分と一致させる。失敗は出力の文字列ではなく終了コードで見分けるため、各コマンドに `|| echo "=== FAILED: ..."` を付ける。
+成功したら続けて実行する。差分は三点（`...`）で取り、PR の差分と一致させる。失敗は出力の文字列ではなく終了コードで見分けるため、各コマンドに `|| echo "=== FAILED: ..."` を付ける。ファイル名を出すコマンドには `-c core.quotePath=false` を付け、日本語などのファイル名がエスケープ（`"\346\227..."`）されずにそのまま出るようにする。
 
 ```bash
 echo "=== EXISTING_PR ==="
@@ -68,9 +68,9 @@ gh pr list --head '<head>' --base '<base>' --state open --json number,url || ech
 echo "=== COMMIT_COUNT ==="
 git rev-list --count 'origin/<base>..origin/<head>' || echo "=== FAILED: COMMIT_COUNT (exit $?) ==="
 echo "=== FILES ==="
-git diff 'origin/<base>...origin/<head>' --name-status || echo "=== FAILED: FILES (exit $?) ==="
+git -c core.quotePath=false diff 'origin/<base>...origin/<head>' --name-status || echo "=== FAILED: FILES (exit $?) ==="
 echo "=== NUMSTAT ==="
-git diff 'origin/<base>...origin/<head>' --numstat || echo "=== FAILED: NUMSTAT (exit $?) ==="
+git -c core.quotePath=false diff 'origin/<base>...origin/<head>' --numstat || echo "=== FAILED: NUMSTAT (exit $?) ==="
 echo "=== STAT ==="
 git diff 'origin/<base>...origin/<head>' --shortstat || echo "=== FAILED: STAT (exit $?) ==="
 ```
@@ -79,7 +79,7 @@ git diff 'origin/<base>...origin/<head>' --shortstat || echo "=== FAILED: STAT (
 
 - コミット数: `COMMIT_COUNT` の数値
 - 変更ファイル数と追加・削除行数の合計: `STAT`
-- ファイルごとの新規 / 更新 / 削除: `FILES` の `A` / `M` / `D`。ファイルごとの行数: `NUMSTAT`
+- ファイルごとの新規 / 更新 / 削除 / 名前変更: `FILES` の `A` / `M` / `D` / `R`。`R` は `R100` のように類似度が付き、元のパスと新しいパスがタブ区切りで並ぶ（`NUMSTAT` では `元のパス => 新しいパス`）。名前変更のファイルは新しいパスを使う。ほかの文字（`T` など）は更新として扱う。ファイルごとの行数: `NUMSTAT`
 - 既存 PR: `EXISTING_PR` が空配列でなければある
 
 `=== FAILED:` で始まる行があれば、空の出力を「差分なし」とは扱わず、その前に出たエラー内容を伝えて終了する。
@@ -95,10 +95,10 @@ git diff 'origin/<base>...origin/<head>' --shortstat || echo "=== FAILED: STAT (
 git log 'origin/<base>..origin/<head>' --pretty=tformat:"### %h %s%n%b" --reverse
 ```
 
-コミットの内容とファイル名だけでは何を変えたかわからないファイル（コミットの件名が `update` だけ、など）があれば、そのファイルの差分も取る。ファイル名は `FILES` のパスをそのままシングルクォートで囲む（`'` は `'\''` に置き換える）。失敗したらエラー内容を伝えて終了する。
+コミットの内容とファイル名だけでは何を変えたかわからないファイル（コミットの件名が `update` だけ、など）があれば、そのファイルの差分も取る。ファイル名は `FILES` のパスをそのままシングルクォートで囲む（`'` は `'\''` に置き換える）。名前変更のファイルは新しいパスを使う。パスがダブルクォートで囲まれている（タブ・改行・`"`・`\` を含む名前で、エスケープされたまま出ている）ファイルは、正しく指定できないので差分は取らない。失敗したらエラー内容を伝えて終了する。
 
 ```bash
-git diff 'origin/<base>...origin/<head>' -- '<ファイル名>'
+git -c core.quotePath=false diff 'origin/<base>...origin/<head>' -- '<ファイル名>'
 ```
 
 既存 PR がある場合、新しいコミットはすでにその PR に反映されている（head はリモートにあるため）。`AskUserQuestion` で対応を選んでもらう。
@@ -132,7 +132,7 @@ PR に書く情報（コミットの内容、ファイル名、機能名、件�
 
 ## ✨ 変更内容
 - **[カテゴリ名]**: [変更の簡潔な説明]
-  - `ファイル名` (新規/更新/削除)
+  - `ファイル名` (新規/更新/削除/名前変更)
 
 ## 🎯 統計
 - 変更ファイル: [N]件
@@ -183,7 +183,7 @@ PR に書く情報（コミットの内容、ファイル名、機能名、件�
 候補を `AskUserQuestion` で確認する。`header` は "Pull Request"、`multiSelect` は `false`。
 
 - 通常モード: 候補のタイトルと本文の全体を先に表示し、`question` は "この内容で PR を作成（更新）しますか？"、選択肢は「この内容で作成（更新）する（推奨）」と「キャンセル」の2つにする（`AskUserQuestion` の選択肢は2〜4個必要なため）。キャンセルなら「処理をキャンセルしました」と伝えて終了する
-- 詳細モード: `question` は "PR のタイトルと本文を選択してください"。各候補のタイトルを `label` に、「詳細版（推奨）」などの種類と本文の最初の1〜2行を `description` に入れる
+- 詳細モード: 3つの候補のタイトルと本文の全体を先に表示し、`question` は "PR のタイトルと本文を選択してください"。各候補のタイトルを `label` に、「詳細版（推奨）」などの種類と本文の最初の1〜2行を `description` に入れる
 
 ### 5. PR を作成・更新する
 

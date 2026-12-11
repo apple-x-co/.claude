@@ -3,7 +3,7 @@ allowed-tools: AskUserQuestion, Bash(find:*), Bash(cat:*), Bash(ls:*), Bash(grep
 description: MySQLのスキーマ定義とSQLクエリを分析し、本当に不足しているインデックスを検出する
 ---
 
-> version: 1.2.5
+> version: 1.2.6
 
 ## Your task
 
@@ -41,6 +41,9 @@ MySQL のスキーマ定義ファイルと SQL クエリファイルのアクセ
 | 別の文で追加したインデックス | `CREATE [UNIQUE] INDEX idx ON tbl (...)`、`ALTER TABLE tbl ADD INDEX / ADD UNIQUE ...` | 左端からのプレフィックス |
 | FK の自動インデックス | `CONSTRAINT fk FOREIGN KEY (col) REFERENCES ...` | FK のカラム（そのカラムで始まるインデックスがなければ InnoDB が自動で作る） |
 | 削除したインデックス | `DROP INDEX idx ON tbl`、`ALTER TABLE tbl DROP INDEX idx` | 抽出したインデックスから除く。ファイルの適用順（マイグレーションの番号など）がわからず、追加と削除のどちらが後か判断できないときは、結果に注記する |
+| 見えないインデックス（8.0 以降） | `INDEX idx (...) INVISIBLE`、`ALTER TABLE tbl ALTER INDEX idx INVISIBLE` | オプティマイザが既定で使わないので、既存インデックスに数えない（`VISIBLE` に戻していれば数える）。不足候補がこのインデックスで足りるときは、「見えるようにすれば足りる」と注記する |
+
+カラムの先頭部分だけのインデックス（`INDEX (name(10))` のようなプレフィックスインデックス）は、長さも記録する。
 
 FK の自動インデックスで足りるパターン（そのカラムだけの検索や JOIN）は「不足」として報告しない（最も多い誤報告のパターン）。ただし `WHERE fk_col = ? ORDER BY col` のように複合インデックスが要るパターンは、FK のインデックスだけでは足りないので、ステップ4の複合インデックスの候補として扱う。
 
@@ -69,12 +72,13 @@ FK の自動インデックスで足りるパターン（そのカラムだけ�
 
 ステップ3のパターンごとに、ステップ2の既存インデックス（左端からのプレフィックスを含む）で足りるかを確かめ、足りないものを「不足候補」にする。
 
-- 単独カラムの候補: `WHERE` / `JOIN ON` のカラム。ただし、同じクエリで `AND` でつながった条件はまとめて見る。既存インデックスの左端のカラムがそのクエリの条件に含まれていれば（`KEY (a, b)` や `KEY (a)` に対する `WHERE a = ? AND b = ?` など）、そのクエリはインデックスで絞り込めるので、残りのカラム（この例では `b`）を単独の候補にしない
-- 複合インデックスの候補: 同じクエリで `WHERE` の等価条件と `ORDER BY` / `GROUP BY` が使われている場合、等価条件のカラムを先に、`ORDER BY` / `GROUP BY` のカラムを後ろに並べる。`ORDER BY` / `GROUP BY` のカラムのうち、等価条件のカラムとして先に並べたものは重ねない（例: `WHERE tenant_id = ? ORDER BY tenant_id, created_at` → `(tenant_id, created_at)`）。ただし次の場合は組み合わせない
+- 単独カラムの候補: `WHERE` / `JOIN ON` のカラム。ただし、同じクエリで `AND` でつながった条件はまとめて見る。既存インデックスの左端のカラムに、インデックスで使える形の条件（関数をかけていない等価条件や範囲条件。先頭がワイルドカードの `LIKE` は除く）があれば（`KEY (a, b)` や `KEY (a)` に対する `WHERE a = ? AND b = ?` など）、そのクエリはインデックスで絞り込めるので、残りのカラム（この例では `b`）は不足として報告しない。ただし、左端のカラムの値の種類が少なそうなとき（`status`、`is_deleted` など）は、残りのカラムを「`EXPLAIN` で確かめる候補」として注記する
+- 複合インデックスの候補: 同じクエリで `WHERE` の等価条件と `ORDER BY` / `GROUP BY` が使われている場合、等価条件のカラムを先に、`ORDER BY` / `GROUP BY` のカラムを後ろに並べる。`ORDER BY` / `GROUP BY` のカラムのうち、等価条件のカラムとして先に並べたものは重ねない（例: `WHERE tenant_id = ? ORDER BY tenant_id, created_at` → `(tenant_id, created_at)`）。ただし次の場合は、そのままは組み合わせない
     - 等価条件と `ORDER BY` / `GROUP BY` のカラムが別のテーブルにある（`o.status = 1 ... ORDER BY u.name` など）。インデックスは1つのテーブルのカラムでしか作れないので、テーブルごとに単独カラムの候補として扱う。`ORDER BY` のカラムが結合で最初に読むテーブルのものでないとインデックスでソートできないことを注記する
-    - 等価条件が `OR` でつながっている、または `IN` に値が複数ある（`status = 1 OR archived = 1`、`status IN (1, 2)` など）。結果の全行でカラムの値が1つに決まらないので、後ろに並べたカラムの順にはならない
+    - `OR` でつながった条件のカラムと、値が複数ある `IN` のカラム（`status = 1 OR archived = 1`、`status IN (1, 2)` など）。結果の全行で値が1つに決まらず、後ろに並べたカラムの順にならないので、組み合わせから外す。残った等価条件のカラムがあれば、それだけで組み合わせる（`WHERE tenant_id = ? AND status IN (1, 2) ORDER BY created_at` → `(tenant_id, created_at)`）。残らなければ組み合わせない
 - `ORDER BY ... LIMIT` の候補: `WHERE` のない `ORDER BY` に `LIMIT` が付いている場合、`ORDER BY` のカラム（優先度は低い）
 - 既存インデックスの左端プレフィックスでカバーされていれば「不足なし」とする。ただし次の場合はカバーされていない
+    - インデックスがカラムの先頭部分だけ（`INDEX (name(10))` など）で、そのカラムで `ORDER BY` している。プレフィックスインデックスは `WHERE name = ?` の絞り込みには使えるが、ソートには使えない
     - 条件のカラムに関数をかけている（`DATE(created_at) = ...` など）。普通のインデックス `(created_at)` は使われず、同じ式の関数インデックスか生成カラムのインデックスが要る（下の注記を参照）
     - `ORDER BY` に ASC と DESC が混ざっている（`ORDER BY a ASC, b DESC` など）。インデックスの各カラムの向きが `ORDER BY` と同じか、すべて逆でないとソートに使えない。8.0 以降は DESC 付きのインデックス（`(a ASC, b DESC)`）で対応できる。5.7 は DESC を無視するので、混在した並び順にはインデックスを使えない
         - 等価条件で定数に固定されたカラムは、向きの判定から外す（`WHERE tenant_id = ? ORDER BY tenant_id ASC, created_at DESC` は `ORDER BY created_at DESC` と同じ扱いで、`(tenant_id, created_at)` で足りる）。リファレンスにこの形そのものの例はないので、結果には「`EXPLAIN` で `Using filesort` が出ないことを確かめる」と注記する
