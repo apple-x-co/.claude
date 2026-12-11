@@ -4,7 +4,7 @@ allowed-tools: Bash(codex review:*)
 argument-hint: [--uncommitted|--base <branch>|--commit <sha> [--title <title>]|<custom instructions>] [-c <key=value>]
 ---
 
-> version: 1.1.1
+> version: 1.1.2
 
 # Codex CLI - AI Code Review
 
@@ -102,7 +102,7 @@ Full review comments:
 
 - プロジェクトのルールを `CLAUDE.md` にだけ書いている場合、Codex は既定では参照しません。`-c 'project_doc_fallback_filenames=["CLAUDE.md"]'` を付けると `CLAUDE.md` もルールとして読み込みます
 - レビューに使うモデルは `-c review_model="<model>"` で変更できます（未指定時はセッションのモデル）
-- 指摘を直したあとは、もう一度 `/code-review-codex` を実行すると、P0・P1 が残っていないか確認できます
+- 指摘を直したあとは、最初と同じ範囲とオプション（`--base develop`、`-c` など）でもう一度 `/code-review-codex` を実行すると、P0・P1 が残っていないか確認できます
 
 ## Codex CLI のインストール
 

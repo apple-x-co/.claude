@@ -6,13 +6,13 @@ model: haiku
 argument-hint: [release] [advanced]
 ---
 
-> version: 2.1.3
+> version: 2.1.4
 
 ## Context
 
 - Arguments: $ARGUMENTS
 - Current branch: !`git branch --show-current`
-- Remote branches (newest first): !`git branch -r --sort=-committerdate`
+- Remote branches (newest first): !`git fetch --quiet --prune origin || echo "FETCH_FAILED"; git branch -r --sort=-committerdate`
 
 ## Your task
 
@@ -24,7 +24,7 @@ argument-hint: [release] [advanced]
 
 ### 1. ブランチ候補を整理する
 
-Context の `Remote branches` を使う（取り直さない）。更新が新しい順に並んでいるので、この順番を保つ。
+Context の `Remote branches` を使う（取り直さない）。一覧は `origin` から fetch したあとに作っているので、最後の fetch のあとに作られたブランチも含まれる。`FETCH_FAILED` の行があれば、「`origin` からブランチを取得できませんでした」と伝えて終了する（エラー内容が出ていれば添える）。更新が新しい順に並んでいるので、この順番を保つ。
 
 - 行頭の空白を除き、`origin/` で始まる行だけを対象にして `origin/` を外す（以降のコマンドは `origin` 固定のため）
 - ` -> ` を含む行（`origin/HEAD -> origin/main` など）は除く
@@ -93,6 +93,12 @@ git diff 'origin/<base>...origin/<head>' --shortstat || echo "=== FAILED: STAT (
 
 ```bash
 git log 'origin/<base>..origin/<head>' --pretty=tformat:"### %h %s%n%b" --reverse
+```
+
+コミットの内容とファイル名だけでは何を変えたかわからないファイル（コミットの件名が `update` だけ、など）があれば、そのファイルの差分も取る。ファイル名は `FILES` のパスをそのままシングルクォートで囲む（`'` は `'\''` に置き換える）。失敗したらエラー内容を伝えて終了する。
+
+```bash
+git diff 'origin/<base>...origin/<head>' -- '<ファイル名>'
 ```
 
 既存 PR がある場合、新しいコミットはすでにその PR に反映されている（head はリモートにあるため）。`AskUserQuestion` で対応を選んでもらう。
@@ -214,3 +220,4 @@ PR_BODY_EOF
 - 使い方: `/ghpr-remote`、`/ghpr-remote release`、`/ghpr-remote advanced`、`/ghpr-remote release advanced`
 - 未 push のコミットは差分に含まれないので、先に `git push` しておく
 - Issue とリンクするには、本文に `Closes #123` を足す
+- fork をクローンした場合、`gh` は fork 元のリポジトリで PR を探したり作ったりすることがある。先に `gh repo set-default` で `origin` のリポジトリを選んでおく（`gh` の PR の操作は、この既定のリポジトリに対して行われる）

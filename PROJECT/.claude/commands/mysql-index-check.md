@@ -3,7 +3,7 @@ allowed-tools: AskUserQuestion, Bash(find:*), Bash(cat:*), Bash(ls:*), Bash(grep
 description: MySQLのスキーマ定義とSQLクエリを分析し、本当に不足しているインデックスを検出する
 ---
 
-> version: 1.2.4
+> version: 1.2.5
 
 ## Your task
 
@@ -40,6 +40,7 @@ MySQL のスキーマ定義ファイルと SQL クエリファイルのアクセ
 | CREATE TABLE 内のインデックス | `KEY idx (col1, col2)`、`INDEX idx (...)`、`UNIQUE KEY uk (...)` | 左端からのプレフィックス |
 | 別の文で追加したインデックス | `CREATE [UNIQUE] INDEX idx ON tbl (...)`、`ALTER TABLE tbl ADD INDEX / ADD UNIQUE ...` | 左端からのプレフィックス |
 | FK の自動インデックス | `CONSTRAINT fk FOREIGN KEY (col) REFERENCES ...` | FK のカラム（そのカラムで始まるインデックスがなければ InnoDB が自動で作る） |
+| 削除したインデックス | `DROP INDEX idx ON tbl`、`ALTER TABLE tbl DROP INDEX idx` | 抽出したインデックスから除く。ファイルの適用順（マイグレーションの番号など）がわからず、追加と削除のどちらが後か判断できないときは、結果に注記する |
 
 FK の自動インデックスで足りるパターン（そのカラムだけの検索や JOIN）は「不足」として報告しない（最も多い誤報告のパターン）。ただし `WHERE fk_col = ? ORDER BY col` のように複合インデックスが要るパターンは、FK のインデックスだけでは足りないので、ステップ4の複合インデックスの候補として扱う。
 
@@ -68,7 +69,7 @@ FK の自動インデックスで足りるパターン（そのカラムだけ�
 
 ステップ3のパターンごとに、ステップ2の既存インデックス（左端からのプレフィックスを含む）で足りるかを確かめ、足りないものを「不足候補」にする。
 
-- 単独カラムの候補: `WHERE` / `JOIN ON` のカラム
+- 単独カラムの候補: `WHERE` / `JOIN ON` のカラム。ただし、同じクエリで `AND` でつながった条件はまとめて見る。既存インデックスの左端のカラムがそのクエリの条件に含まれていれば（`KEY (a, b)` や `KEY (a)` に対する `WHERE a = ? AND b = ?` など）、そのクエリはインデックスで絞り込めるので、残りのカラム（この例では `b`）を単独の候補にしない
 - 複合インデックスの候補: 同じクエリで `WHERE` の等価条件と `ORDER BY` / `GROUP BY` が使われている場合、等価条件のカラムを先に、`ORDER BY` / `GROUP BY` のカラムを後ろに並べる。`ORDER BY` / `GROUP BY` のカラムのうち、等価条件のカラムとして先に並べたものは重ねない（例: `WHERE tenant_id = ? ORDER BY tenant_id, created_at` → `(tenant_id, created_at)`）。ただし次の場合は組み合わせない
     - 等価条件と `ORDER BY` / `GROUP BY` のカラムが別のテーブルにある（`o.status = 1 ... ORDER BY u.name` など）。インデックスは1つのテーブルのカラムでしか作れないので、テーブルごとに単独カラムの候補として扱う。`ORDER BY` のカラムが結合で最初に読むテーブルのものでないとインデックスでソートできないことを注記する
     - 等価条件が `OR` でつながっている、または `IN` に値が複数ある（`status = 1 OR archived = 1`、`status IN (1, 2)` など）。結果の全行でカラムの値が1つに決まらないので、後ろに並べたカラムの順にはならない
