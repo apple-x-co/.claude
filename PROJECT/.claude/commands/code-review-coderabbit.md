@@ -1,19 +1,16 @@
 ---
-name: code-review-coderabbit
 description: CodeRabbit CLI を使用してAI駆動の包括的なコードレビューを実施。バグ、セキュリティ脆弱性、パフォーマンス問題を検出
 allowed-tools: Bash(coderabbit:*)
-argument-hint: [--committed|--uncommitted] [--include-untracked] [--base <branch>|--base-commit <commit>] [--dir <path>] [--deep] [--fresh]
+argument-hint: [--committed|--uncommitted] [--include-untracked] [--base <branch>|--base-commit <commit>] [--dir <path>] [--deep] [--fresh] [-c <file>...]
 ---
 
-> version: 1.2.0
+> version: 1.3.4
 
 # CodeRabbit CLI - AI Code Review
 
-ローカルにインストールされた CodeRabbit CLI ツールを使用して、AIによる包括的なコードレビューを実施します。
+ローカルにインストールされた CodeRabbit CLI でコードレビューを実施し、結果を日本語で報告する。
 
 ## 実行するコマンド
-
-以下のコマンドを実行してください:
 
 ```bash
 # 引数が指定されている場合
@@ -23,16 +20,16 @@ coderabbit review --agent <引数から組み立てたオプション>
 coderabbit review --agent --include-untracked
 ```
 
-**オプションの組み立て**（引数がコマンドとして実行されないようにする）:
+オプションの組み立て（引数がコマンドとして実行されないようにする）:
 - `$ARGUMENTS` をそのままコマンドに埋め込まない。`argument-hint` にあるオプションだけを取り出して組み立てる
-- オプションの値（ブランチ名・コミット・パス）は**シングルクォート**で囲む（`'` は `'\''` に置換）
+- オプションの値（ブランチ名・コミット・パス・ファイル）はシングルクォートで囲む（`'` は `'\''` に置換）
 - それ以外の文字列（`;`、`&&`、`|`、`` ` ``、`$(` などを含むもの）が含まれる場合は実行せず、使えるオプションを示して指定し直してもらう
 
-**組み合わせられないオプション**:
+組み合わせられないオプション:
 - `--committed` と `--uncommitted` / `--include-untracked`
 - `--base` と `--base-commit`
 
-⚠️ **重要**: CodeRabbit のレビューは**7-30分以上**かかる場合があります。Bash ツールのタイムアウト（最大10分）で中断されないよう、`run_in_background: true` で実行し、完了通知を待ってから結果を読み取ってください。
+レビューは 7〜30 分以上かかることがある。Bash ツールのタイムアウト（最大10分）で中断されないよう、`run_in_background: true` で実行し、完了通知を待ってから結果を読み取る。
 
 ## レビュー範囲
 
@@ -47,13 +44,14 @@ coderabbit review --agent --include-untracked
 | `--dir <path>` | 指定ディレクトリ内の変更のみ |
 | `--deep` | PR レビューと同じ詳細なレビューポリシーを使う |
 | `--fresh` | 前回のローカルチェックポイントを使わずにレビューする |
+| `-c <file>...` | 追加の指示ファイルを渡す（例: プロジェクトのルールを書いた `CLAUDE.md`） |
 
 ## レビュー結果の処理
 
 1. CodeRabbit の出力（`--agent` の構造化された指摘）を読み取る
-2. 検出された問題をカテゴリ別に整理して報告
-3. 各問題について具体的な修正提案を提示
-4. 重要度順にソート（Critical → Major → Minor → Trivial → Info）
+2. 重要度順（Critical → Major → Minor → Trivial → Info）に並べ、カテゴリ別に整理して報告する
+3. 各問題について具体的な修正提案を示す
+4. 修正はユーザーが頼んだときだけ行う
 
 ## 使用例
 
@@ -75,34 +73,15 @@ coderabbit review --agent --include-untracked
 
 # 詳細なレビューポリシーでレビュー
 /code-review-coderabbit --deep
+
+# プロジェクトのルールを渡してレビュー
+/code-review-coderabbit -c CLAUDE.md
 ```
-
-## CodeRabbit が検出する問題
-
-CodeRabbit CLI は以下を自動的に検出します:
-
-- 🐛 **論理エラーとバグ**: null参照、レースコンディション、境界条件の問題
-- 🔒 **セキュリティ脆弱性**: SQLインジェクション、XSS、認証の不備
-- ⚡ **パフォーマンス問題**: N+1クエリ、メモリリーク、非効率なアルゴリズム
-- 🏗️ **コード品質**: SOLID原則違反、コードスメル、保守性の問題
-- 🧪 **テストギャップ**: 不足しているテストケース、テストカバレッジの改善点
-- 📚 **ドキュメント**: 不完全または不正確なコメント、ドキュメント
-
-## 自動修正ループのワークフロー
-
-CodeRabbit を使用した推奨ワークフロー:
-
-1. コードを書く/変更する
-2. `/code-review-coderabbit` を実行
-3. 指摘された問題を分析
-4. Critical および Major の問題を修正
-5. 再度 `/code-review-coderabbit` を実行
-6. Critical・Major の指摘がなくなるまで繰り返す
 
 ## Tips
 
 - 直前のレビュー結果は `coderabbit review findings` で再表示できます（再レビューせずに指摘を確認したいとき）
-- プロジェクトのルールを CodeRabbit に伝えたい場合は `-c CLAUDE.md` のように追加の指示ファイルを渡せます
+- 指摘を直したあとは、最初と同じオプション（引数なしで実行した場合は既定の `--include-untracked`。ほかに `--deep`、`-c` など）に `--fresh` を付けて `/code-review-coderabbit` を実行すると、前回のチェックポイントを使わずにレビューし直し、Critical・Major が残っていないか確認できます。最初に `--committed` で見た場合は、修正をコミットしてから実行してください（コミットしていない修正は `--committed` の範囲に入らないため）
 
 ## CodeRabbit CLI のインストール
 
