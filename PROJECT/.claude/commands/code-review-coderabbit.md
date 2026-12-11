@@ -4,7 +4,7 @@ allowed-tools: Bash(coderabbit:*)
 argument-hint: [--committed|--uncommitted] [--include-untracked] [--base <branch>|--base-commit <commit>] [--dir <path>] [--deep] [--fresh] [-c <file>...]
 ---
 
-> version: 1.3.3
+> version: 1.3.4
 
 # CodeRabbit CLI - AI Code Review
 
@@ -81,7 +81,7 @@ coderabbit review --agent --include-untracked
 ## Tips
 
 - 直前のレビュー結果は `coderabbit review findings` で再表示できます（再レビューせずに指摘を確認したいとき）
-- 指摘を直したあとは、最初と同じオプション（引数なしで実行した場合は既定の `--include-untracked`。ほかに `--deep`、`-c` など）に `--fresh` を付けて `/code-review-coderabbit` を実行すると、前回のチェックポイントを使わずにレビューし直し、Critical・Major が残っていないか確認できます
+- 指摘を直したあとは、最初と同じオプション（引数なしで実行した場合は既定の `--include-untracked`。ほかに `--deep`、`-c` など）に `--fresh` を付けて `/code-review-coderabbit` を実行すると、前回のチェックポイントを使わずにレビューし直し、Critical・Major が残っていないか確認できます。最初に `--committed` で見た場合は、修正をコミットしてから実行してください（コミットしていない修正は `--committed` の範囲に入らないため）
 
 ## CodeRabbit CLI のインストール
 
