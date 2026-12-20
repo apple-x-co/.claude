@@ -64,7 +64,7 @@ TEMPLATE=/path/to/this/repository
 
 | コマンド | 内容 | 引数 | 必要なもの |
 |---|---|---|---|
-| `/commit` | ステージ済みの変更からコミットメッセージの候補を3つ出し、選んだものでコミットする | なし | - |
+| `/commit` | ステージ済みの変更から詳細なコミットメッセージを作り、そのままコミットする | `[advanced]`（候補を3つ出し、選んだものでコミットする） | - |
 | `/ghpr-remote` | リモートブランチ間の Pull Request を作る。既定は現在のブランチ → `develop`（今のブランチが `develop` なら `develop` → `main`。`develop` がなければ `main` / `master` にする） | `[release]`（`develop` → `main`）`[advanced]`（候補3つと影響範囲の表） | `gh` |
 | `/code-review-codex` | Codex CLI でレビューし、P0〜P3 の優先度付きで指摘を出す | `codex review` のオプション（`--base <branch>` など） | `codex` |
 | `/code-review-coderabbit` | CodeRabbit CLI でレビューする | `coderabbit` のオプション（`--base <branch>` など） | `coderabbit` |
